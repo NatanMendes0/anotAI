@@ -96,6 +96,7 @@ class Settings:
         self.directory = Path(directory) if directory else profile_dir()
         self.path = self.directory / "settings.json"
         self.lock = threading.RLock()
+        self.key_revision = 0
         self.raw = read_json(self.path, {})
         encrypted = self.raw.get("protectedKeys")
         self.keys = json.loads(crypt(base64.b64decode(encrypted), decrypt=True)) if encrypted and os.name == "nt" else {}
@@ -131,7 +132,9 @@ class Settings:
             # Retain any upload interval explicitly selected before the two controls were split.
             if "cloudInterval" not in self.raw and "interval" in self.raw and data["engine"] != "local":
                 data["cloudInterval"] = self.raw["interval"]
+            data["keyRevision"] = self.key_revision
             data["keyCounts"] = {k: len(self.keys.get(k, [])) for k in KEY_NAMES}
+            data["sharedKeys"] = {engine: self.shared_provider(engine) for engine in ("groq", "openai", "openrouter")}
             return data
 
     def save(self, patch, keys=None):
@@ -180,6 +183,8 @@ class Settings:
                 else:
                     raise ValueError("O armazenamento de chaves está disponível no macOS e Windows.")
             save_json(self.path, raw)
+            if self.keys != new_keys:
+                self.key_revision += 1
             self.raw, self.keys = raw, new_keys
             return self.snapshot()
 
@@ -187,14 +192,45 @@ class Settings:
         with self.lock:
             return list(self.keys.get(provider, []))
 
-    def stt_keys(self, engine):
-        keys = self.provider_keys("stt_" + engine)
-        if not keys and engine in ("groq", "openai"):
-            # Custom OpenAI-compatible endpoint keys must never be sent to api.openai.com.
-            if engine == "groq" or self.snapshot()["openaiURL"].rstrip("/") == DEFAULTS["openaiURL"]:
-                keys = self.provider_keys(engine)
-        if not keys and engine == "openrouter":
+    def key_item(self, provider, operation, revision, index=None, value=""):
+        with self.lock:
+            if provider not in KEY_NAMES or revision != self.key_revision:
+                raise ValueError("Reabra os ajustes para atualizar a lista de chaves.")
+            keys = self.provider_keys(provider)
+            if operation != "add" and (type(index) is not int or not 0 <= index < len(keys)):
+                raise ValueError("Chave inválida.")
+            if operation == "show":
+                return keys[index]
+            if operation == "delete":
+                keys.pop(index)
+            elif operation in ("add", "edit"):
+                items = [v.strip() for v in value.splitlines() if v.strip()]
+                if not items or (operation == "edit" and len(items) != 1):
+                    raise ValueError("Informe uma chave válida.")
+                if operation == "add":
+                    keys.extend(items)
+                else:
+                    keys[index] = items[0]
+                if len(set(keys)) != len(keys):
+                    raise ValueError("Esta chave já está cadastrada.")
+            else:
+                raise ValueError("Ação inválida.")
+            self.save({}, {provider: "\n".join(keys)})
+
+    def shared_provider(self, engine):
+        if self.keys.get("stt_" + engine):
+            return None
+        url = self.raw.get("openaiURL", DEFAULTS["openaiURL"]).rstrip("/")
+        if engine == "groq" and self.keys.get("groq"):
+            return "groq"
+        if self.keys.get("openai"):
             from urllib.parse import urlsplit
-            if urlsplit(self.snapshot()["openaiURL"]).hostname in ("openrouter.ai", "api.openrouter.ai"):
-                keys = self.provider_keys("openai")
-        return keys
+            if engine == "openai" and url == DEFAULTS["openaiURL"]:
+                return "openai"
+            if engine == "openrouter" and urlsplit(url).hostname in ("openrouter.ai", "api.openrouter.ai"):
+                return "openai"
+        return None
+
+    def stt_keys(self, engine):
+        with self.lock:
+            return self.provider_keys(self.shared_provider(engine) or "stt_" + engine)

@@ -17,7 +17,6 @@ import requests
 from . import REPOSITORY, VERSION, ai, audio, transcription, updater
 from .library import atomic_write, obsidian_markdown, save_json
 from .mcp import LocalServer
-from .settings import KEY_NAMES
 
 UI = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1])) / "ui"
 
@@ -205,10 +204,14 @@ class Bridge:
             if s["mcpEnabled"]:
                 self._server.start(s["mcpPort"], s["mcpRequireAuth"], s["mcpRemote"])
             return None
-        if name == "keys":
-            if p.get("key") not in KEY_NAMES:
-                raise ValueError("Provedor inválido.")
-            return "\n".join(app.settings.provider_keys(p["key"]))
+        if name == "keyItem":
+            result = app.settings.key_item(p["key"], p["operation"], p["revision"], p.get("index"), p.get("value", ""))
+            if p["operation"] != "show":
+                with lib.lock:
+                    lib.revision += 1
+            return result
+        if name == "modelDelete":
+            return app.delete_model(p["model"])
         if name == "testAI":
             if p.get("provider") not in ("groq", "gemini", "openai", "anthropic", "ollama"):
                 raise ValueError("Provedor inválido.")

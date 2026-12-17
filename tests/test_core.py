@@ -468,6 +468,47 @@ class PortTests(unittest.TestCase):
             s.save({"openaiURL": "https://example.invalid/v1"}, {"openai":"custom-key"})
             self.assertEqual(s.stt_keys("openai"), [])
 
+            rev = s.snapshot()["keyRevision"]
+            self.assertEqual(s.key_item("groq", "show", rev, 1), "secret-2")
+            for index in (-1, 2):
+                with self.assertRaises(ValueError):
+                    s.key_item("groq", "delete", rev, index)
+            with self.assertRaises(ValueError):
+                s.key_item("groq", "edit", rev, 0, "secret-2")
+            s.key_item("groq", "edit", rev, 0, "replacement")
+            with self.assertRaises(ValueError):
+                s.key_item("groq", "delete", rev, 0)
+            s.key_item("groq", "delete", rev + 1, 1)
+            s.key_item("stt_groq", "add", rev + 2, value="one\ntwo")
+            saved = Settings(s.directory)
+            self.assertEqual(saved.provider_keys("groq"), ["replacement"])
+            self.assertEqual(saved.stt_keys("groq"), ["one", "two"])
+            self.assertNotIn("replacement", json.dumps(saved.snapshot()))
+
+    def test_delete_downloaded_model(self):
+        folder = self.settings.directory / "models"
+        folder.mkdir(parents=True, exist_ok=True)
+        tiny = folder / "ggml-tiny.bin"
+        tiny.touch()
+        (folder / "ggml-base.bin").touch()
+        self.settings.save({"model": "tiny"})
+        for model in ("../tiny", "small"):
+            with self.assertRaises(ValueError):
+                self.app.delete_model(model)
+        with self.app.model_lock, self.assertRaises(ValueError):
+            self.app.delete_model("tiny")
+        self.assertTrue(tiny.exists())
+        self.app.delete_model("tiny")
+        self.assertFalse(tiny.exists())
+        self.assertEqual(self.settings.snapshot()["model"], "base")
+        self.assertEqual(self.app.overview()["downloadedModels"], ["base"])
+        if sys.platform == "darwin":
+            original = self.tmp / "original.bin"
+            original.touch()
+            tiny.symlink_to(original)
+            self.app.delete_model("tiny")
+            self.assertTrue(original.is_file())
+
     def test_update_rejects_missing_runtime_and_unsafe_path(self):
         for name in ("AnotAI.exe", "../fora"):
             archive = self.tmp / "package.zip"

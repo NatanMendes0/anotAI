@@ -370,7 +370,7 @@ dialog::backdrop { background: #14171d52 }
 .model-row { display: flex; align-items: center; gap: 10px; padding: 6px 0 }
 .model-row > span { flex: 1; display: grid; gap: 2px }
 .model-row small { color: var(--sub); font-size: .85rem }
-.model-row > .installed { flex: 0; font-weight: 550 }
+.model-row .installed { flex: none; white-space: nowrap; font-weight: 550 }
 .setting-card pre { overflow-x: auto; white-space: pre; max-width: 100%; padding: .7rem; background: var(--soft); border-radius: 7px }
 .setting-card.narrow { max-width: 326px }
 .setting-card hr { border: 0; border-top: 1px solid var(--line); margin: 11px 0 }
@@ -576,3 +576,10 @@ dialog.leaving, dialog.leaving::backdrop { animation: fade-out 115ms ease-in for
   }
   button:active:not(:disabled) { scale: 1 }
 }
+
+.key-fields { margin-top: .8rem }
+.key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: .4rem }
+.key-row > :is(input, textarea) { flex: 1 1 100px; min-width: 0; width: 0 }
+.key-row .settings-actions, .model-controls { margin: 0; align-items: center }
+.key-fields button, .model-row button { white-space: nowrap; overflow-wrap: normal }
+.model-row > span:first-of-type { flex-basis: 150px }

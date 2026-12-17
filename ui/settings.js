@@ -67,25 +67,59 @@ function buttonRow(container,...buttons){
   const row=el("div",null,"settings-actions");
   row.append(...buttons);container.append(row);return row;
 }
-function keysField(container,key,label){
-  const count=state.data.settings.keyCounts[key] || 0;
+function keysField(container,key){
+  const {keyCounts,sharedKeys,keyRevision:revision}=state.data.settings;
+  const shared=key.startsWith("stt_") && sharedKeys[key.slice(4)];
+  const source=shared||key, count=keyCounts[source]||0, section=state.section;
   const box=el("div",null,"key-fields");
-  const area=el("textarea");
-  area.rows=2;area.placeholder=count?"Substituir chaves salvas (uma por linha)":"Uma chave por linha";
-  area.autocomplete="off";area.spellcheck=false;
-  area.classList.add("secret-input");
-  settingField(box,label+" · "+count+" salva(s)",area);
-  buttonRow(box,action("Mostrar",async()=>{
-    const visible=area.classList.toggle("secret-input")===false;
-    if(visible && !area.value && count)area.value=await api("keys",{key});
-    if(!visible)area.value="";
-    box.querySelector(".settings-actions button").textContent=visible?"Ocultar":"Mostrar";
-  }),action("Salvar chaves",async()=>{
-    if(!area.value.trim() && count && !confirm("Remover as chaves salvas deste provedor?"))return;
-    await saveSetting({}, {[key]:area.value});area.value="";
-    await settingsSection(state.section);toast("Chaves atualizadas.");
-  }));
+  box.append(el("strong","Chaves de API · "+count));
+  if(shared)box.append(el("p","Chaves compartilhadas com "+providerLabels[source]+" em Modelos de IA. Editar ou excluir afeta ambos. Adicione uma chave para usar uma lista própria na transcrição."));
+  async function change(operation,index,value){
+    await api("keyItem",{key:operation==="add"?key:source,operation,index,value,revision});
+    await refresh();
+    if(state.section===section)await settingsSection(section);
+    toast("Chaves atualizadas.");
+  }
+  function editor(row,index){
+    const adding=index===undefined, field=el(adding?"textarea":"input");
+    if(adding){field.rows=2;field.className="secret-input";}
+    else field.type="password";
+    field.placeholder=adding?"Uma chave por linha":"Digite a nova chave";
+    field.autocomplete="off";field.spellcheck=false;
+    field.setAttribute("aria-label",field.placeholder);
+    row.replaceChildren(field);
+    buttonRow(row,action("Salvar",()=>change(adding?"add":"edit",index,field.value)),
+      action("Cancelar",()=>adding?row.remove():render(row,index)));
+    field.focus();
+  }
+  function render(row,index){
+    const input=el("input");
+    input.readOnly=true;input.value="********";input.spellcheck=false;
+    input.setAttribute("aria-label","Chave "+(index+1));
+    const toggle=action("Mostrar",async()=>{
+      if(toggle.disabled)return;
+      const show=toggle.textContent==="Mostrar";
+      toggle.disabled=true;
+      try{
+        input.value=show?await api("keyItem",{key:source,operation:"show",index,revision}):"********";
+        toggle.textContent=show?"Ocultar":"Mostrar";
+      }finally{toggle.disabled=false;}
+    });
+    row.replaceChildren(input);
+    buttonRow(row,toggle,action("Editar",()=>editor(row,index)),action("Excluir",()=>{
+      if(confirm("Excluir a chave "+(index+1)+(shared?" da transcrição e dos modelos de IA":"")+"?"))return change("delete",index);
+    },"danger"));
+  }
+  for(let i=0;i<count;i++){
+    const row=el("div",null,"key-row");box.append(row);render(row,i);
+  }
   container.append(box);
+  const draft=el("div",null,"key-row");
+  const actions=buttonRow(box,action("Adicionar chave",()=>{
+    if(!draft.isConnected){box.insertBefore(draft,actions);editor(draft);}
+    else draft.firstChild.focus();
+  }));
+  return actions;
 }
 async function showSettings(section=state.section){
   if(state.data?.nativeSettings && !document.documentElement.classList.contains("settings-window")){
@@ -276,8 +310,8 @@ async function renderSection(section){
       select(speech,"Frequência de envio","cloudInterval",[[12,"12 s (padrão)"],[30,"30 s"],[60,"1 min"],[120,"2 min"],[300,"5 min"],[480,"8 min"]],Number,true);
       const provider=card(box,"Configuração da API ("+engineLabels[s.engine]+")");
       text(provider,"Modelo de transcrição","stt_"+s.engine+"Model");
-      keysField(provider,"stt_"+s.engine,"Chaves de API");
-      const tests=buttonRow(provider,action("Testar chave(s)",async()=>toast(await api("testSTT"))));
+      const tests=keysField(provider,"stt_"+s.engine);
+      tests.append(action("Testar chave(s)",async()=>toast(await api("testSTT"))));
       if(s.engine==="openrouter")tests.append(action("Listar modelos",async()=>chooseModel("openrouter","stt_openrouterModel")));
       checkField(provider,"Usar Whisper local como reserva automática","fallback", "", true);
     }
@@ -285,6 +319,8 @@ async function renderSection(section){
       const cli=card(box,s.engine==="local"?"Mecanismo Whisper Local (whisper-cli)":"Reserva Local (whisper-cli + modelos ggml)");
       cli.append(el("p",state.data.whisperPath? "whisper-cli encontrado em "+state.data.whisperPath:"whisper-cli não encontrado."));
       text(cli,"Caminho personalizado do whisper-cli (opcional)","whisperPath");
+    }
+    if(s.engine==="local"||s.fallback||state.data.downloadedModels.length){
       const list=card(box,"Modelos Whisper Locais (ggml)");
       if(!state.data.models.includes(s.model))list.append(el("p","O modelo selecionado ainda não está instalado.","danger"));
       for(const [model,label,size] of modelList){
@@ -294,7 +330,16 @@ async function renderSection(section){
         description.append(el("strong",label),el("small","ggml-"+model+".bin · "+size));
         row.append(control,description);
         const installed=state.data.models.includes(model);
-        if(installed)row.append(el("span","Instalado","small installed"));
+        if(state.data.downloadedModels.includes(model)){
+          const controls=buttonRow(row,el("span","Instalado","small installed"),action("Excluir",async()=>{
+            if(!confirm("Excluir o modelo "+label+" deste perfil?"))return;
+            const message=await api("modelDelete",{model});
+            await refresh();
+            if(state.section===section)await settingsSection(section);
+            toast(message);
+          },"danger"));
+          controls.classList.add("model-controls");
+        }else if(installed)row.append(el("span","Incluído no app","small installed"));
         else row.append(action("Baixar",async()=>{
           await api("model",{model});await refresh();
           if(state.section===section)await settingsSection(section);
@@ -313,8 +358,8 @@ async function renderSection(section){
       const cfg=card(box,providerLabels[p]);
       if(p==="ollama"||p==="openai")textField(cfg,"URL base",s[p+"URL"],v=>saveSetting({[p+"URL"]:v}));
       textField(cfg,"Modelo",s[p+"Model"],v=>saveSetting({[p+"Model"]:v}));
-      if(p!=="ollama")keysField(cfg,p,"Chaves de API");
-      const options=buttonRow(cfg,action(p==="ollama"?"Testar conexão":"Testar chave(s)",async()=>toast(await api("testAI",{provider:p}))));
+      const options=p==="ollama"?buttonRow(cfg):keysField(cfg,p);
+      options.append(action(p==="ollama"?"Testar conexão":"Testar chave(s)",async()=>toast(await api("testAI",{provider:p}))));
       if(p==="ollama")options.append(action("Listar modelos",()=>chooseModel("ollama","ollamaModel")));
     }
   }else if(section==="Modelos de Notas"){

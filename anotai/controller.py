@@ -82,7 +82,9 @@ class Controller:
                     "sttReady": transcription.ready(self.settings, cfg),
                     "whisperPath": transcription.binary(cfg["whisperPath"]),
                     "categories": lib.categories, "templates": lib.templates(), "warnings": lib.warnings,
-                    "settings": cfg, "models": [m for m in MODELS
+                    "settings": cfg, "downloadedModels": [m for m in MODELS
+                        if (self.settings.directory / "models" / f"ggml-{m}.bin").is_file()],
+                    "models": [m for m in MODELS
                         if transcription.model_file(self.settings, m).is_file()], "status": self.status()}
 
     def start(self, category=None, title="", system_audio=None, meeting_id=None):
@@ -433,6 +435,30 @@ class Controller:
             self.library = Library(self.library.root)
             self.library_epoch += 1
             return self.overview()
+
+    def delete_model(self, model):
+        if model not in MODELS:
+            raise ValueError("Modelo Whisper desconhecido.")
+        with self.lock:
+            if self.recording or self.jobs or not self.model_lock.acquire(blocking=False):
+                raise ValueError("Aguarde a conclusão da gravação, do processamento ou do download.")
+            try:
+                folder = self.settings.directory / "models"
+                path = folder / f"ggml-{model}.bin"
+                if folder.resolve() != self.settings.directory.resolve() / "models" or not path.is_file():
+                    raise ValueError("Somente modelos baixados neste perfil podem ser excluídos.")
+                linked = path.is_symlink()
+                path.unlink()
+                message = "Vínculo removido. O arquivo original foi mantido." if linked else "Modelo excluído."
+                if self.settings.snapshot()["model"] == model and not transcription.model_file(self.settings, model).is_file():
+                    for item in ("base", *MODELS):
+                        if transcription.model_file(self.settings, item).is_file():
+                            self.settings.save({"model": item})
+                            return message + f" Modelo selecionado: {item}."
+                    return message + " Baixe outro modelo para usar o Whisper local."
+                return message
+            finally:
+                self.model_lock.release()
 
     def download_model(self, model):
         if not self.model_lock.acquire(blocking=False):

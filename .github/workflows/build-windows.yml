@@ -196,9 +196,36 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+  macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Preparar Whisper e empacotar para Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          python -m pip install -r requirements.txt "pyinstaller==6.22.3" "cmake<4"
+          bash packaging/whisper-mac.sh
+          python -m PyInstaller --noconfirm packaging/macOS.spec
+          codesign --verify --deep --strict dist/anotAI.app
+          dist/anotAI.app/Contents/MacOS/anotAI --selftest "$RUNNER_TEMP/check.json"
+          python -c 'import json,sys; assert json.load(open(sys.argv[1]))["ok"]' "$RUNNER_TEMP/check.json"
+          ditto -c -k --keepParent dist/anotAI.app "AnotAI-macOS-arm64-$GITHUB_REF_NAME.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: AnotAI-macOS-arm64-${{ github.ref_name }}.zip
+          archive: false
+          if-no-files-found: error
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: windows
+    needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -211,4 +238,22 @@ jobs:
       - name: Publicar release da tag
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" package/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          test -s "package/AnotAI-windows-x64-$GITHUB_REF_NAME-Setup.exe"
+          test -s "package/AnotAI-windows-x64-$GITHUB_REF_NAME.zip"
+          test -s "package/AnotAI-macOS-arm64-$GITHUB_REF_NAME.zip"
+          cat > notes.md <<'EOF'
+          ## Ajustes de chaves e do Whisper
+
+          - Cada chave de API fica oculta até você clicar em **Mostrar**. Edite ou exclua uma chave por vez em Transcrição e Modelos de IA.
+          - **Adicionar chave** e **Testar chave(s)** ficam lado a lado.
+          - Exclua modelos baixados em **Ajustes → Transcrição**. O modelo Base incluído no aplicativo continua disponível para uso offline.
+          - Corrigimos a quebra de linha do indicador **Instalado**.
+
+          ## Downloads
+
+          - **Windows x64** — use o instalador Setup.exe ou o ZIP portátil.
+          - **macOS 14 ou posterior com Apple Silicon** — extraia o ZIP arm64. A assinatura é local, sem notarização da Apple. O macOS pode solicitar novamente as permissões de gravação.
+          EOF
+          gh release create "$GITHUB_REF_NAME" package/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "anotAI $GITHUB_REF_NAME" --notes-file notes.md
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets,url | jq -e '(.isDraft == false) and (.isPrerelease == false) and (.assets | length == 3)'
