@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>anotAI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="deps/marked.umd.js"></script>
+  <script defer src="presentation.js"></script>
+  <script defer src="settings.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<div id="shell">
+  <aside class="sidebar panel">
+    <button id="brand" class="brand" aria-label="anotAI — Tela inicial"><img src="anotai-28.png"
+      srcset="anotai-28.png 28w, anotai-35.png 35w, anotai-42.png 42w, anotai-56.png 56w, anotai-84.png 84w, anotai-112.png 112w, anotai-168.png 168w"
+      sizes="28px" alt="">anotAI</button>
+    <div class="side-actions">
+      <button id="record" class="primary main-action" data-icon="plus"><span>Nova reunião</span></button>
+      <button id="record-menu" class="icon subtle" data-icon="more" title="Opções de nova reunião" aria-label="Opções de nova reunião"></button>
+    </div>
+    <label class="search-box" data-icon="search"><input id="search" type="search" aria-label="Buscar reuniões" placeholder="Buscar reuniões…"></label>
+    <button id="assistant-link" class="assistant-link" data-icon="sparkles"><span><b>Assistente IA</b><small>Consultar reuniões via MCP</small></span></button>
+    <div class="library-heading row"><span>Categorias</span><button id="add-category" class="icon compact" data-icon="plus" title="Criar categoria" aria-label="Criar categoria"></button></div>
+    <nav id="library" aria-label="Reuniões"></nav>
+    <div class="side-foot">
+      <p id="connection" class="connection"><i aria-hidden="true"></i><span></span></p>
+      <div class="foot-actions">
+        <button id="settings-link" data-icon="settings">Configurações</button>
+        <button id="theme-toggle" class="icon" data-icon="moon" title="Alternar tema" aria-label="Alternar tema claro ou escuro"></button>
+        <button id="quit" class="icon danger" data-icon="power" title="Sair do anotAI" aria-label="Sair do anotAI"></button>
+      </div>
+    </div>
+  </aside>
+  <main>
+    <section id="update-banner" class="panel callout" hidden>
+      <span id="update-message"></span>
+      <button id="update-notes">Notas</button>
+      <button id="update-install" class="primary">Atualizar</button>
+      <button id="update-dismiss" class="icon subtle" data-icon="close" aria-label="Dispensar atualização"></button>
+    </section>
+    <section id="record-bar" class="panel" hidden>
+      <div class="record-controls">
+        <div id="record-pill" class="record-pill"><span id="record-state"></span><time id="elapsed"></time></div>
+        <div class="source-meters">
+          <div class="source-meter" data-icon="mic"><span>Microfone</span><span id="mic-level" class="meter-bars" aria-label="Nível do microfone"></span></div>
+          <div class="source-meter" data-icon="sound"><span>Computador</span><span id="system-level" class="meter-bars" aria-label="Nível do áudio do computador"></span></div>
+        </div>
+        <span id="record-processing" class="record-processing" role="status"></span>
+        <button id="pause" class="main-action" data-icon="pause"><span>Pausar</span></button><button id="stop" class="stop-action main-action" data-icon="stop">Parar</button>
+      </div>
+      <p id="record-consent" class="record-consent" data-icon="info" hidden><span></span></p>
+    </section>
+    <section id="record-notice" class="panel callout warning" hidden><span id="record-notice-text" role="status"></span><button id="dismiss-notice" class="icon subtle" data-icon="close" aria-label="Dispensar aviso"></button></section>
+
+    <section id="home" class="page panel">
+      <div class="home-inner">
+        <img src="anotai.png" width="48" height="48" alt="">
+        <h1>Antes de gravar</h1>
+        <p class="lead">Confira a captura, a transcrição e onde a reunião será salva. Para começar, use “+ Nova reunião” na barra lateral.</p>
+        <dl class="facts">
+          <div><dt data-icon="mic">Captura</dt><dd id="home-audio"></dd></div>
+          <div><dt data-icon="text">Transcrição</dt><dd id="home-stt"></dd></div>
+          <div><dt data-icon="save">Pasta</dt><dd id="home-path"></dd></div>
+        </dl>
+        <div id="library-recovery" class="setting-card" hidden>
+          <h2>Biblioteca indisponível</h2><p id="library-error"></p>
+          <div class="settings-actions"><button id="retry-library">Tentar novamente</button>
+            <button id="choose-library">Escolher outra pasta…</button></div>
+        </div>
+        <button id="home-config" data-icon="settings">Verificar permissões</button>
+      </div>
+    </section>
+    <section id="meeting" class="page" hidden>
+      <header class="panel meeting-head">
+        <div class="meeting-header-top"><div class="heading"><input id="title" class="title" aria-label="Título da reunião"><span id="meeting-date" class="metadata"></span></div>
+          <span class="author-badge">Feito por Natan Mendes 🤖</span>
+        </div>
+        <div class="toolbar">
+          <label>Categoria<select id="category"></select></label>
+          <label>Template do Resumo<select id="template"></select></label>
+          <div class="actions">
+            <button id="resume-recording" class="main-action" data-icon="resume" disabled>Retomar gravação</button>
+            <button id="summarize" class="primary main-action" data-icon="sparkles"><span>Aprimorar com IA</span></button>
+            <button id="toggle-inspector" class="icon inspector-toggle" data-icon="inspector" aria-label="Recolher painel lateral" title="Recolher painel lateral"></button>
+            <button id="more" class="icon subtle" data-icon="more" aria-label="Ações da reunião" title="Ações da reunião"></button>
+          </div>
+        </div>
+      </header>
+      <div id="split">
+        <section class="panel editor-pane">
+          <div class="pane-bar">
+            <div class="tabs" id="note-tabs" aria-label="Conteúdo da reunião">
+              <button data-tab="notes">Notas</button><button data-tab="summary">Resumo por IA</button><button data-tab="prompt">Prompt para Resumo por IA</button>
+            </div>
+            <button id="export" class="main-action" data-icon="export">Exportar</button>
+          </div>
+          <textarea id="notes" aria-label="Notas da reunião" placeholder="Anotações rápidas…"></textarea>
+          <div id="summary-pane" class="scroll" hidden>
+            <div id="summary-actions" class="copy-actions" hidden>
+              <p>Copie o resumo em Markdown para usar em outro aplicativo.</p>
+              <button id="copy-summary" class="primary main-action" data-icon="copy">Copiar resumo</button>
+            </div>
+            <article id="summary" class="reading"></article>
+          </div>
+          <div id="prompt-pane" class="scroll" hidden>
+            <div class="copy-actions">
+              <p>Copie as instruções, as anotações e a transcrição disponível para usar na IA de sua preferência.</p>
+              <button id="copy-prompt" class="primary main-action" data-icon="copy">Prompt para resumir com IA externa</button>
+            </div>
+            <div class="prompt-content"><pre id="prompt"></pre></div>
+          </div>
+        </section>
+        <div id="divider" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Largura do painel lateral"></div>
+        <section id="inspector" class="panel right-pane">
+          <div class="pane-bar inspector-bar">
+            <div id="side-tabs" class="tabs"><button data-tab="chat">Perguntar à IA</button><button data-tab="transcript">Transcrição</button></div>
+            <button id="retranscribe" class="icon subtle" data-icon="refresh" title="Retranscrever do áudio" aria-label="Retranscrever do áudio"></button>
+          </div>
+          <div id="transcript-pane"><div id="segments" class="scroll"></div></div>
+          <div id="chat-pane" hidden>
+            <div id="messages" class="scroll chat-log"></div>
+            <form id="ask-form" class="chat-composer">
+              <div id="ask-options" class="chat-options"></div>
+              <div class="compose-line"><textarea id="question" aria-label="Pergunta à reunião" placeholder="Pergunte sobre a reunião…" rows="1"></textarea>
+                <button id="ask-send" class="primary icon" data-icon="send" aria-label="Enviar pergunta" title="Enviar pergunta (Enter)"></button></div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="assistant" class="page panel" hidden>
+      <header class="assistant-header row">
+        <button id="history-toggle" class="icon" data-icon="history" aria-label="Histórico de conversas" title="Histórico de conversas"></button>
+        <div class="heading"><h1>Assistente geral</h1><p id="chat-title" class="metadata">Suas reuniões, em uma conversa</p></div>
+        <button id="new-chat" class="main-action" data-icon="compose">Nova conversa</button>
+      </header>
+      <div class="assistant-grid">
+        <aside id="history">
+          <h2>Conversas</h2>
+          <label class="search-box" data-icon="search"><input id="chat-search" type="search" placeholder="Buscar conversas…" aria-label="Buscar conversas"></label>
+          <nav id="conversations" aria-label="Conversas salvas"></nav>
+          <p class="small muted">Histórico salvo na sua biblioteca</p>
+        </aside>
+        <div class="assistant-body">
+          <div class="scroll chat-log" id="assistant-messages"></div>
+          <form id="assistant-form" class="chat-composer"><div class="assistant-compose">
+            <button id="assistant-config" type="button" class="link">Configurar IA…</button>
+            <div class="compose-line"><textarea id="assistant-input" rows="1" aria-label="Mensagem ao assistente" placeholder="Pergunte sobre suas notas e reuniões…"></textarea>
+              <button id="assistant-send" class="primary icon" data-icon="send" aria-label="Enviar mensagem" title="Enviar (Enter)"></button></div>
+            <div class="compose-meta row"><span id="assistant-provider"></span><span>Enter para enviar</span></div>
+          </div></form>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="settings">
+  <div class="settings-grid">
+    <aside><h2>Configurações</h2><nav id="settings-nav"></nav><span id="version" class="small muted"></span></aside>
+    <section id="settings-content"></section>
+    <button class="icon subtle settings-close" data-close="settings" data-icon="close" aria-label="Fechar as configurações"></button>
+  </div>
+</dialog>
+<dialog id="library-setup">
+  <div class="dialog-head">
+    <div><h2>Onde salvar suas gravações</h2><p>Escolha a pasta da biblioteca do anotAI.</p></div>
+  </div>
+  <div id="library-setup-options"></div>
+  <div class="actions"><button id="finish-library-setup" class="primary">Concluir</button></div>
+</dialog>
+<dialog id="setup">
+  <div class="dialog-head"><div><h2>Configurar o anotAI</h2><p>Escolha quais fontes de áudio o anotAI pode capturar.</p></div>
+    <button class="icon subtle" data-close="setup" data-icon="close" aria-label="Fechar"></button></div>
+  <div id="setup-content"></div>
+  <div class="actions"><button id="finish-setup" class="primary">Concluir</button></div>
+</dialog>
+<dialog id="menu"><div class="dialog-head"><h2 id="menu-title"></h2><button class="icon" data-close="menu" data-icon="close" aria-label="Fechar"></button></div><div id="menu-items"></div></dialog>
+<dialog id="entry"><form id="entry-form"><h2 id="entry-title"></h2><label id="entry-label" for="entry-value"></label><textarea id="entry-value" rows="2"></textarea>
+  <div class="actions"><button type="button" data-close="entry">Cancelar</button><button class="primary">Salvar</button></div></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

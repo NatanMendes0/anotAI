@@ -1,0 +1,17 @@
+html, body.pin-window { background: var(--panel) }
+.pin-window { height: 100dvh; overflow: hidden; display: flex; flex-direction: column }
+.pin-bar { height: 100%; min-height: 42px; display: flex; align-items: center; gap: 4px; padding: 4px 5px; flex: none; background: var(--panel); border: 1px solid var(--line); transition: background-color 170ms ease, border-color 170ms ease }
+.pin-drag { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 5px; cursor: move; user-select: none; -webkit-user-select: none }
+.pin-drag * { pointer-events: none }
+.drag-handle { color: var(--sub); display: grid; place-items: center; min-width: 12px; height: 26px }
+.pin-bar time { font-size: .83rem; font-weight: 650; min-width: 28px }
+.pin-sources { display: flex; gap: 6px; margin-left: auto; margin-right: 2px }
+.pin-sources .source-meter { gap: 2px }
+.pin-sources .glyph { width: .85em }
+.pin-sources .meter-bars { gap: 2px; height: 12px }
+.pin-sources .meter-bars i { width: 2.5px; height: calc(2px + 10px * var(--level, 0)); border-radius: 999px; transition: height 100ms ease-out, opacity 100ms ease-out }
+#quick-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; padding: 10px; gap: 8px; animation: view-in 180ms cubic-bezier(0.22, 1, 0.36, 1) }
+.quick-head { flex: none }
+.quick-actions { display: flex; align-items: center; gap: 4px }
+#quick-panel textarea { flex: 1; min-height: 60px; resize: none; line-height: 1.5 }
+#pin-state:empty { display: none }
