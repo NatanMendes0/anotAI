@@ -47,6 +47,14 @@ def overlay_window(title, url, *, x, y, **options):
     return window
 
 
+def close_auxiliary(window):
+    # WebKit must finish delivering the bridge reply before its view disappears.
+    if MAC:
+        threading.Timer(0.2, window.destroy).start()
+    else:
+        window.destroy()
+
+
 class Bridge:
     def __init__(self, app, server):
         self._app = app
@@ -348,7 +356,7 @@ class Bridge:
         with self._settings_lock:
             window, self._settings_window = self._settings_window, None
         if window:
-            window.destroy()
+            close_auxiliary(window)
 
     @staticmethod
     def _screen_area(x, y):
@@ -410,7 +418,6 @@ class Bridge:
                 logging.getLogger(__name__).exception("Falha ao atualizar o controle flutuante")
 
     def _show_pin(self):
-        import webview
         with self._pin_lock:
             capture = self._app.capture
             if self._pin or not capture or self._dismissed_pin is capture:
@@ -460,7 +467,6 @@ class Bridge:
             pin.events.moved += moved
 
     def _toggle_quick_notes(self):
-        import webview
         with self._pin_lock:
             current = self._quick_notes
             if not current:
@@ -515,7 +521,7 @@ class Bridge:
             notes, self._quick_notes = self._quick_notes, None
             self._notes_close_requested = False
         if notes:
-            notes.destroy()
+            close_auxiliary(notes)
 
     def start_tray(self):
         import pystray
@@ -557,7 +563,7 @@ class Bridge:
         with self._pin_lock:
             win, self._pin = self._pin, None
         if win:
-            win.destroy()
+            close_auxiliary(win)
 
 
 def run(app, smoke_path=None, trial="", verify_upgrade=False):

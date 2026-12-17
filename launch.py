@@ -122,8 +122,13 @@ def main():
                 capture = Capture(folder, {**config, "echoCancellation": enabled}, lambda *_: None)
                 capture.start()
                 try:
-                    time.sleep(3)
-                    result.append({"echoCancellation": enabled, **capture.status()})
+                    peaks = {}
+                    for _ in range(30):
+                        time.sleep(.1)
+                        status = capture.status()
+                        for source, level in status["levels"].items():
+                            peaks[source] = max(peaks.get(source, 0), level)
+                    result.append({"echoCancellation": enabled, "peaks": peaks, **status})
                 finally:
                     capture.stop()
         if opts.mictest:

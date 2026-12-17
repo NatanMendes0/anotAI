@@ -25,6 +25,7 @@ window.addEventListener("pywebviewready", async () => {
   }
 
   async function tick() {
+    if (closing) return;
     try {
       const status = await api("pinStatus");
       if (!status.meeting || status.finalizing) return;
@@ -88,6 +89,7 @@ window.addEventListener("pywebviewready", async () => {
       } catch (failure) {
         error(failure);
         closing = false;
+        tick();
         notes.disabled = false;
         await api("pinNotesSaveFailed").catch(error);
       }
