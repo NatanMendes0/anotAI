@@ -84,7 +84,7 @@ class Bridge:
         key = p.get("id", "")
         if name == "overview":
             data = app.overview(p.get("query", ""))
-            data["updateCheck"] = bool(not MAC and getattr(sys, "frozen", False) and not self._trial)
+            data["updateCheck"] = bool(getattr(sys, "frozen", False) and not self._trial)
             data["nativeSettings"] = bool(self._win)
             cloud = app.settings.cloud_library()
             data["cloudLibrary"] = str(cloud) if cloud else ""
@@ -194,7 +194,7 @@ class Bridge:
         if name == "mcpConfig":
             s = app.settings.snapshot()
             local_url = f"http://127.0.0.1:{s['mcpPort']}"
-            executable = str(Path(sys.executable).with_name("AnotAI-cli.exe")) if not MAC and getattr(sys, "frozen", False) else sys.executable
+            executable = str(Path(sys.executable).with_name("AnotAI-cli.exe")) if getattr(sys, "frozen", False) else sys.executable
             args = ["--mcp"] if getattr(sys, "frozen", False) else [str(UI.parent / "launch.py"), "--mcp"]
             return {"token": self._server.token, "running": self._server.http is not None, "address": self._server.address,
                     "clients": self._server.clients, "localURL": local_url,
@@ -286,8 +286,6 @@ class Bridge:
                     path = path.with_name(path.name + ".md")
                 atomic_write(path, obsidian_markdown(lib.get(key), include_transcript=True).encode())
             return bool(dest)
-        if MAC and name in ("checkUpdate", "releaseNotes", "update"):
-            raise ValueError("O instalador de atualizações é exclusivo do Windows.")
         if name == "checkUpdate":
             res = requests.get(updater.API_BASE + "/releases/latest", timeout=(5, 15))
             if res.status_code == 404:
@@ -302,9 +300,12 @@ class Bridge:
         if name == "releaseNotes":
             tag = p.get("tag", "")
             updater.version(tag)
-            os.startfile(REPOSITORY + "/releases/tag/" + tag)
+            import webbrowser
+            webbrowser.open(REPOSITORY + "/releases/tag/" + tag)
             return None
         if name == "update":
+            if app.recording or app.jobs or app.model_lock.locked():
+                raise ValueError("Finalize a gravação e aguarde as operações antes de atualizar.")
             root = updater.install_root()
             if not root:
                 raise ValueError("A atualização integrada está disponível no executável empacotado.")

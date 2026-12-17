@@ -665,10 +665,13 @@ function renderUpdateBanner(){
 async function installUpdate(){
   if(state.recording)throw Error("Finalize a gravação antes de atualizar.");
   await flush();
-  const button=$("update-install");
-  button.disabled=true;button.textContent="Baixando…";
+  if(state.installingUpdate)return;
+  state.installingUpdate=true;
+  const buttons=[$("update-install"),...document.querySelectorAll(".update-install")];
+  const labels=buttons.map(button=>button.textContent);
+  buttons.forEach(button=>{button.disabled=true;button.textContent="Baixando e preparando…";});
   try{await api("update",{tag:state.update});await api("restart");}
-  finally{button.disabled=false;button.textContent="Atualizar";}
+  finally{state.installingUpdate=false;buttons.forEach((button,i)=>{button.disabled=false;button.textContent=labels[i];});}
 }
 async function stopRecording(){
   const stoppedId=state.recording;

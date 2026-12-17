@@ -169,7 +169,7 @@ def main():
             else:
                 stdio(forward)
                 return 0
-    if root and not (opts.trial or opts.rollback or opts.mcp or opts.mcp_serve):
+    if sys.platform == "win32" and root and not (opts.trial or opts.rollback or opts.mcp or opts.mcp_serve):
         active = updater.active_executable(root, VERSION)
         if active:
             updater.spawn(active)

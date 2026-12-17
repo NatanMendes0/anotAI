@@ -245,12 +245,13 @@ jobs:
           test -s "package/AnotAI-windows-x64-$GITHUB_REF_NAME.zip"
           test -s "package/AnotAI-macOS-arm64-$GITHUB_REF_NAME.zip"
           cat > notes.md <<'EOF'
-          ## Ajustes de chaves e do Whisper
+          ## Atualizações pelo aplicativo
 
-          - Cada chave de API fica oculta até você clicar em **Mostrar**. Edite ou exclua uma chave por vez em Transcrição e Modelos de IA.
-          - **Adicionar chave** e **Testar chave(s)** ficam lado a lado.
-          - Exclua modelos baixados em **Ajustes → Transcrição**. O modelo Base incluído no aplicativo continua disponível para uso offline.
-          - Corrigimos a quebra de linha do indicador **Instalado**.
+          - macOS e Windows verificam novas releases ao abrir o aplicativo.
+          - Em Ajustes → Atualizações, use **Verificar atualizações** e **Baixar e instalar**.
+          - O download confere tamanho e SHA-256 publicados pelo GitHub.
+          - No macOS, o aplicativo confere a identidade e a assinatura do pacote, reinicia e restaura a versão anterior se a nova interface não abrir.
+          - A primeira atualização da v1.2.3 para esta versão precisa ser instalada pelo ZIP no Mac. As próximas poderão ser instaladas pelo aplicativo.
 
           ## Downloads
 

@@ -413,7 +413,6 @@ async function renderSection(section){
   }else{
     const updates=card(box,"Versão instalada");
     updates.append(el("p","anotAI v"+state.data.version));
-    if(isMac){updates.append(el("p","Para atualizar, substitua o aplicativo na pasta Aplicativos pela nova versão."));return;}
     buttonRow(updates,action("Verificar atualizações",async()=>{
       state.update=await api("checkUpdate");
       renderUpdateBanner();await settingsSection(section);
@@ -422,7 +421,7 @@ async function renderSection(section){
     if(state.update){
       const release=card(box,"Nova versão: "+state.update);
       buttonRow(release,action("Ver notas da versão",()=>api("releaseNotes",{tag:state.update})),
-        action("Atualizar e reiniciar",installUpdate,"primary","update"));
+        action("Baixar e instalar",installUpdate,"primary update-install","update"));
     }
   }
 }
