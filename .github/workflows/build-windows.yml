@@ -111,6 +111,7 @@ jobs:
           & $iscc "/DAppVersion=$env:ANOTAI_VERSION" packaging/AnotAI.iss
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $env:ANOTAI_SETUP)) { throw 'O instalador não foi gerado.' }
       - name: Disponibilizar instalador para download
+        id: installer
         uses: actions/upload-artifact@v7
         with:
           path: ${{ env.ANOTAI_SETUP }}
@@ -118,10 +119,13 @@ jobs:
           overwrite: true
           if-no-files-found: error
           retention-days: 30
-      - name: Baixar o instalador do GitHub Actions
+      - name: Aguardar a indexação do instalador
+        run: Start-Sleep -Seconds 10
+      - name: Baixar o instalador desta tentativa do GitHub Actions
         uses: actions/download-artifact@v8
         with:
-          name: ${{ env.ANOTAI_SETUP }}
+          artifact-ids: ${{ steps.installer.outputs.artifact-id }}
+          merge-multiple: true
           path: downloaded-setup
       - name: Atualizar uma instalação da release anterior baixada do GitHub
         timeout-minutes: 8
