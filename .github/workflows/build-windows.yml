@@ -127,7 +127,22 @@ jobs:
           artifact-ids: ${{ steps.installer.outputs.artifact-id }}
           merge-multiple: true
           path: downloaded-setup
-      - name: Atualizar uma instalação da release anterior baixada do GitHub
+      - name: Obter o código da versão unificada 1.2.1
+        uses: actions/checkout@v4
+        with:
+          ref: 3dfdc7f4f25f0dfdee2fb5dc4ffe066761a72e89
+          path: previous
+          persist-credentials: false
+      - name: Preparar a versão anterior para o teste de atualização
+        working-directory: previous
+        run: |
+          New-Item -ItemType Junction -Path vendor -Target (Resolve-Path ../vendor).Path | Out-Null
+          python -m PyInstaller --noconfirm packaging/AnotAI.spec
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($name in 'AnotAI', 'AnotAI-cli') {
+            Copy-Item packaging/AnotAI.exe.config "dist/AnotAI/$name.exe.config"
+          }
+      - name: Atualizar a versão 1.2.1 com o instalador baixado do GitHub
         timeout-minutes: 8
         env:
           PYTHONUTF8: '1'
@@ -136,29 +151,16 @@ jobs:
           $install = Join-Path $env:LOCALAPPDATA 'Programs/AnotAI'
           $env:ANOTAI_UPGRADE_LIBRARY = Join-Path $env:RUNNER_TEMP 'Biblioteca anterior'
           New-Item -ItemType Directory -Force (Split-Path -Parent $install), $env:ANOTAI_UPGRADE_LIBRARY | Out-Null
+          Copy-Item previous/dist/AnotAI $install -Recurse
           @'
-          import os, sys, tempfile
-          from pathlib import Path
-          from anotai import updater
+          import os
           from anotai.settings import Settings
-
-          # The upgrade fixture predates the unified repository.
-          updater.REPO = 'https://github.com/NatanMendes0/AnotAI-Windows'
-          updater.API_BASE = 'https://api.github.com/repos/NatanMendes0/AnotAI-Windows'
-          previous = 'v1.1.0'
-          with updater._response(f'{updater.API_BASE}/releases/tags/{previous}') as response:
-              response.raise_for_status()
-              asset = updater.verified_asset(response.json(), previous)
-          with tempfile.TemporaryDirectory() as directory:
-              archive = Path(directory) / 'previous.zip'
-              updater._download(asset, archive, lambda _: None)
-              updater.extract_package(archive, Path(sys.argv[1]), previous)
           Settings().save({'library': os.environ['ANOTAI_UPGRADE_LIBRARY'], 'theme': 'dark',
                            'setupComplete': True, 'mcpEnabled': False})
-          '@ | python - "$install"
+          '@ | python -
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $cli = Join-Path $install 'AnotAI-cli.exe'
-          if ((& $cli --version) -ne '1.1.0') { throw 'A instalação anterior não abriu.' }
+          if ((& $cli --version) -ne '1.2.1') { throw 'A instalação anterior não abriu.' }
           '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_meeting","arguments":{"title":"Reunião anterior","notes":"Nota anterior"}}}' | & $cli --mcp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           @'
