@@ -52,6 +52,8 @@ window.addEventListener("pywebviewready", async () => {
         if ($("pause").title !== pause) {
           $("pause").title = pause;
           $("pause").setAttribute("aria-label", pause);
+          $("pin-bar").classList.toggle("paused", Boolean(status.paused));
+          $("pause").setAttribute("aria-label", pause);
           setIcon($("pause"), status.paused ? "resume" : "pause");
         }
         const open = Boolean(status.quickNotes);
@@ -85,9 +87,11 @@ window.addEventListener("pywebviewready", async () => {
       try {
         await edits.catch(error);
         if (key && unsaved) await api("edit", {id: key, field: "notesMD", value: notes.value});
+        $("quick-panel").classList.add("leaving");
         await api("pinNotes", {open: false});
       } catch (failure) {
         error(failure);
+        $("quick-panel").classList.remove("leaving");
         closing = false;
         tick();
         notes.disabled = false;

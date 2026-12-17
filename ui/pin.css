@@ -15,3 +15,9 @@ html, body.pin-window { background: var(--panel) }
 .quick-actions { display: flex; align-items: center; gap: 4px }
 #quick-panel textarea { flex: 1; min-height: 60px; resize: none; line-height: 1.5 }
 #pin-state:empty { display: none }
+.pin-bar { animation: view-in 160ms var(--ease-out) }
+.pin-bar button { transition: background-color 150ms ease, color 150ms ease, scale 140ms ease }
+.pin-bar time { font-variant-numeric: tabular-nums }
+#quick-panel { overflow: auto }
+.pin-bar.paused .record-dot { animation: none; background: var(--faint) }
+#quick-panel.leaving { animation: fade-out 130ms ease-in forwards }

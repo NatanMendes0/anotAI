@@ -27,7 +27,7 @@
     <div class="side-foot">
       <p id="connection" class="connection"><i aria-hidden="true"></i><span></span></p>
       <div class="foot-actions">
-        <button id="settings-link" data-icon="settings">Configurações</button>
+        <button id="settings-link" data-icon="settings" title="Configurações" aria-label="Configurações"><span>Configurações</span></button>
         <button id="theme-toggle" class="icon" data-icon="moon" title="Alternar tema" aria-label="Alternar tema claro ou escuro"></button>
         <button id="quit" class="icon danger" data-icon="power" title="Sair do anotAI" aria-label="Sair do anotAI"></button>
       </div>
@@ -92,9 +92,9 @@
         <section class="panel editor-pane">
           <div class="pane-bar">
             <div class="tabs" id="note-tabs" aria-label="Conteúdo da reunião">
-              <button data-tab="notes">Notas</button><button data-tab="summary">Resumo por IA</button><button data-tab="prompt">Prompt para Resumo por IA</button>
+              <button data-tab="notes">Notas</button><button data-tab="summary" aria-label="Resumo por IA">Resumo<span class="extra">&nbsp;por IA</span></button><button data-tab="prompt" aria-label="Prompt para Resumo por IA">Prompt<span class="extra">&nbsp;para Resumo por IA</span></button>
             </div>
-            <button id="export" class="main-action" data-icon="export">Exportar</button>
+            <button id="export" class="main-action" data-icon="export" title="Exportar" aria-label="Exportar"><span>Exportar</span></button>
           </div>
           <textarea id="notes" aria-label="Notas da reunião" placeholder="Anotações rápidas…"></textarea>
           <div id="summary-pane" class="scroll" hidden>
@@ -107,7 +107,7 @@
           <div id="prompt-pane" class="scroll" hidden>
             <div class="copy-actions">
               <p>Copie as instruções, as anotações e a transcrição disponível para usar na IA de sua preferência.</p>
-              <button id="copy-prompt" class="primary main-action" data-icon="copy">Prompt para resumir com IA externa</button>
+              <button id="copy-prompt" class="primary main-action" data-icon="copy">Copiar prompt</button>
             </div>
             <div class="prompt-content"><pre id="prompt"></pre></div>
           </div>
@@ -132,7 +132,7 @@
     </section>
     <section id="assistant" class="page panel" hidden>
       <header class="assistant-header row">
-        <button id="history-toggle" class="icon" data-icon="history" aria-label="Histórico de conversas" title="Histórico de conversas"></button>
+        <button id="history-toggle" aria-controls="history" aria-expanded="false" class="icon" data-icon="history" aria-label="Histórico de conversas" title="Histórico de conversas"></button>
         <div class="heading"><h1>Assistente geral</h1><p id="chat-title" class="metadata">Suas reuniões, em uma conversa</p></div>
         <button id="new-chat" class="main-action" data-icon="compose">Nova conversa</button>
       </header>

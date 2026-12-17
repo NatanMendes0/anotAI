@@ -185,11 +185,30 @@ function quickPromptsSection(box, prompts){
 }
 
 async function settingsSection(section){
+  const box=$("settings-content"), changed=box.dataset.section!==section;
+  const top=changed?0:box.scrollTop;
+  box.dataset.section=section;
+  box.classList.remove("changing");
+  if(changed){void box.offsetHeight;box.classList.add("changing");}
+  await renderSection(section);
+  if(state.section===section)box.scrollTop=top;
+}
+async function renderSection(section){
   state.section=section;
   const nav=$("settings-nav"), box=$("settings-content"), s=state.data.settings;
   const titles={"Gravação":"Gravação e Áudio","Servidor MCP":"Servidor MCP (Model Context Protocol)"};
-  nav.replaceChildren(...Object.entries(settingsTabs).map(([title,glyph])=>
-    action(title,()=>settingsSection(title),title===section?"selected":"",glyph)));
+  if(!nav.childElementCount){
+    for(const [title,glyph] of Object.entries(settingsTabs)){
+      const button=action(title,()=>settingsSection(title),"",glyph);
+      button.dataset.section=title;
+      nav.append(button);
+    }
+  }
+  for(const button of nav.children){
+    const active=button.dataset.section===section;
+    button.classList.toggle("selected",active);
+    button.setAttribute("aria-pressed",String(active));
+  }
   box.replaceChildren(el("h3",titles[section] || section));box.scrollTop=0;
   const select=(parent,label,key,items,convert=v=>v,compact=false,description="")=>
     selectField(parent,label,items,s[key],async value=>{

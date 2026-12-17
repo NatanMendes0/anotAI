@@ -14,7 +14,12 @@ function icon(name) {
 
 function setIcon(element, name) {
   const old = element.querySelector(":scope > .glyph");
-  if (old) old.replaceWith(icon(name));
+  if (old?.querySelector("use")?.getAttribute("href") === "icons.svg#" + name) return;
+  if (old) {
+    const next = icon(name);
+    next.classList.add("changed-icon");
+    old.replaceWith(next);
+  }
   else element.prepend(icon(name));
 }
 

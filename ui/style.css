@@ -1,4 +1,5 @@
 :root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
   font: calc(13px * var(--scale, 1)) -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", sans-serif;
   color-scheme: light;
   --bg: #f2f3f5;
@@ -198,7 +199,12 @@ main, #meeting { gap: 12px }
   display: grid; flex: 1; min-height: 0;
   grid-template-columns: minmax(0, 1fr) 12px minmax(0, var(--detail, min(635px, 50% - 6px)));
 }
-#split.inspector-closed { grid-template-columns: minmax(0, 1fr) }
+#split.inspector-closed { grid-template-columns: minmax(0, 1fr) 0px minmax(0, 0px) }
+#split.toggling { transition: grid-template-columns 210ms var(--ease-out) }
+#split.toggling #inspector { grid-column: 3; width: var(--detail); justify-self: start }
+#split.toggling { overflow: hidden }
+#split.toggling #inspector[hidden] { display: flex !important; opacity: 0; pointer-events: none }
+#inspector { transition: opacity 140ms ease, background-color 180ms ease, border-color 180ms ease }
 #divider { cursor: col-resize; touch-action: none; display: grid; place-items: center; position: relative }
 #divider::before { content: ""; width: 1px; height: 100%; background: var(--line) }
 #divider::after { content: ""; width: 2px; height: 24px; border-radius: 2px; background: var(--faint); opacity: .52; position: absolute }
@@ -209,8 +215,8 @@ main, #meeting { gap: 12px }
   min-height: 44px; background: var(--soft); border-bottom: 1px solid var(--line); border-radius: 0;
 }
 .tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 4px }
-.tabs button { border: 0; background: transparent; padding: .38rem .65rem; font-size: .92rem; font-weight: 550 }
-.tabs button.selected { background: var(--selected); color: var(--accent); font-weight: 650 }
+.tabs button { border: 0; background: transparent; padding: .38rem .65rem; font-size: .92rem; font-weight: 600 }
+.tabs button.selected { background: var(--selected); color: var(--accent) }
 #export { flex-shrink: 0 }
 .inspector-bar { padding-inline: 8px }
 #side-tabs { flex: 1; min-width: 0 }
@@ -388,13 +394,13 @@ dialog::backdrop { background: #14171d52 }
 @keyframes msg-in { from { opacity: 0; translate: 0 6px } to { opacity: 1; translate: 0 0 } }
 @keyframes dialog-in { from { opacity: 0; scale: .975; translate: 0 6px } to { opacity: 1; scale: 1; translate: 0 0 } }
 @keyframes backdrop-in { from { opacity: 0 } to { opacity: 1 } }
-@keyframes toast-in { from { opacity: 0; translate: -50% 8px } to { opacity: 1; translate: -50% 0 } }
+@keyframes toast-in { from { opacity: 0; translate: 0 8px } to { opacity: 1; translate: 0 0 } }
 @keyframes banner-in { from { opacity: 0; translate: 0 -4px } to { opacity: 1; translate: 0 0 } }
 .page:not([hidden]), #notes:not([hidden]), #summary-pane:not([hidden]), #prompt-pane:not([hidden]),
-#transcript-pane:not([hidden]), #chat-pane:not([hidden]), #settings-content > * {
+#transcript-pane:not([hidden]), #chat-pane:not([hidden]), #settings-content.changing {
   animation: view-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.chat-message, .chat-thinking, .chat-error { animation: msg-in 200ms cubic-bezier(0.22, 1, 0.36, 1) }
+.chat-message.arriving, .chat-thinking, .chat-error { animation: msg-in 200ms cubic-bezier(0.22, 1, 0.36, 1) }
 #record-bar:not([hidden]), #record-notice:not([hidden]), #update-banner:not([hidden]) {
   animation: banner-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -426,9 +432,147 @@ dialog[open]::backdrop { animation: backdrop-in 180ms ease }
   #shell { padding: 10px; grid-template-columns: clamp(180px, 24vw, 226px) minmax(0, 1fr); gap: 9px }
   .assistant-header #history-toggle { display: inline-flex }
   .assistant-grid { grid-template-columns: minmax(0, 1fr) }
-  #history { display: none; position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(280px, 80%); box-shadow: 4px 5px 14px #0002 }
-  #assistant.history-open #history { display: flex }
+  #history { visibility: hidden; opacity: 0; translate: -12px 0;
+    transition: visibility 180ms, opacity 160ms ease, translate 180ms var(--ease-out); position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(280px, 80%); box-shadow: 4px 5px 14px #0002 }
+  #assistant.history-open #history { visibility: visible; opacity: 1; translate: 0 }
 }
+/* Keep enlarged controls reachable at the minimum desktop window size. */
+#shell, .settings-grid { grid-template-rows: minmax(0, 1fr) }
+.sidebar, main, .settings-grid > aside { overflow: auto }
+#settings-nav { flex: 1 0 auto }
+.sidebar, .editor-pane, .right-pane, #record-bar { container-type: inline-size }
+#library { min-height: 6rem }
+.side-foot, .pane-bar, .meeting-head, #record-bar, .callout { flex-shrink: 0 }
+#meeting { min-height: 220px; overflow: auto }
+#split { min-height: max(236px, 14rem); grid-template-rows: minmax(0,1fr) }
+#chat-pane, .editor-pane, .right-pane { overflow-y: auto }
+#messages, #segments, #notes, #summary-pane, #prompt-pane { min-height: 5rem }
+#title { text-overflow: ellipsis }
+#title:focus { text-overflow: clip }
+.meeting-header-top .heading, .setting, .copy-actions { grid-template-columns: minmax(0,1fr) }
+.copy-actions button, .settings-actions button { max-width: 100%; white-space: normal; overflow-wrap: anywhere }
+.copy-actions button { justify-content: flex-start }
+.settings-grid > aside, #settings-nav, .setting-card, .check span, .model-row > span { min-width: 0; overflow-wrap: anywhere }
+#settings-nav button, .check input { flex-shrink: 0 }
+.check input { width: 1em; height: 1em }
+#settings-content { container-type: inline-size }
+.segmented, .model-row, .source-meters, .compose-meta { flex-wrap: wrap }
+.segmented button { flex: 1 1 auto }
+.setting :is(input, textarea, select) { width: 100% }
+.chat-composer { flex-shrink: 0 }
+#record-processing:empty { display: none }
+#record-processing:empty + #pause { margin-left: auto }
+@container (max-width: 23rem) {
+  .setting.compact { grid-template-columns: minmax(0, 1fr) }
+  .setting-card { padding: 10px }
+  .segmented button { flex-basis: 100% }
+}
+@container (max-width: 14.6rem) {
+  #settings-link span { position:absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow:hidden }
+  .foot-actions button { flex: 1 }
+  .assistant-link small { display: none }
+  .side-actions { flex-wrap: wrap }
+  .side-actions #record { padding-inline: .35rem; overflow-wrap: anywhere }
+}
+@container (max-width: 37rem) {
+  #export span, #note-tabs .extra { display: none }
+  #export { padding: .4rem .5rem }
+  #note-tabs { gap: 2px }
+  #note-tabs button { padding-inline: .4rem }
+}
+@container (max-width: 22rem) {
+  #side-tabs button { padding-inline: .36rem }
+  .copy-actions, .prompt-content { padding: 10px }
+  #notes { padding: 12px }
+}
+@container (max-width: 30rem) {
+  .record-controls { gap: 5px }
+  .record-controls .main-action { padding: .32rem .43rem }
+  .record-controls .meter-bars { gap: 1px }
+  .record-controls .meter-bars i { width: 2px }
+  .record-controls .main-action .glyph { display: none }
+  .record-pill { gap: .35rem; padding-inline: .4rem }
+  .record-controls .source-meters { gap: 4px }
+  .record-controls .source-meter { gap: 3px }
+  .record-controls #pause, .record-controls #stop { flex: none }
+}
+@container (max-width: 15rem) {
+  #note-tabs button { padding-inline: .25rem }
+  .pane-bar #export { padding-inline: .25rem }
+  .pane-bar .tabs { gap: 1px }
+  #side-tabs button { padding-inline: .22rem }
+  .pane-bar .tabs button { font-size: .86rem }
+  .side-actions { margin-inline: 7px }
+  .library-heading { flex-wrap: wrap }
+  .category-row { padding: 0 }
+  .category-row button { padding-inline: .28rem }
+}
+@container (max-width: 11rem) {
+  .side-actions #record { flex: 1 0 100% }
+  .side-actions #record-menu { width: 100% }
+  .foot-actions { flex-wrap: wrap }
+  .side-foot { padding-inline: 5px }
+  .brand { padding-inline: 6px }
+  .assistant-link { overflow-wrap: anywhere }
+  .library-heading { padding-inline: 6px }
+}
+@media (max-width: 920px) {
+  main, #meeting { gap: 8px }
+  .meeting-head { padding: 10px; gap: 7px }
+  .author-badge { display: none }
+  .toolbar, .toolbar .actions { gap: 5px }
+  .toolbar label { flex: 1 1 40%; min-width: 0 }
+  .toolbar label select, .toolbar label:nth-child(2) select { width: 100% }
+  .pane-bar { padding: 6px 7px; gap: 4px }
+  .toolbar .main-action { padding: .32rem .44rem }
+  .toolbar .actions { margin-inline-start: 0 }
+  .toolbar .actions > * { max-width: 100% }
+  .title { font-size: 1.38rem }
+  .record-controls { padding: 7px 10px }
+  .source-meters { gap: 8px }
+  .source-meter > span:not(.meter-bars) { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .record-consent { padding: 6px 10px }
+  .chat-options { margin-bottom: 0 }
+  .settings-grid > aside { padding: 10px 6px }
+  #settings-content { padding: 12px }
+}
+@media (max-height: 580px) {
+  .home-inner { margin-top: 20px }
+  .brand { padding-block: 8px }
+}
+
+/* State changes use the same easing as page navigation. */
+.category-items { display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows 190ms var(--ease-out), opacity 150ms ease }
+.category-items[inert] { grid-template-rows: 0fr; opacity: 0 }
+.category-items > div { overflow: hidden; min-width: 0 }
+.category-items button:focus-visible { outline-offset: -2px }
+#library-recovery:not([hidden]), #download-cancel:not([hidden]), #summary-actions:not([hidden]),
+#record-menu:not([hidden]), #resume-recording:not([hidden]), #retranscribe:not([hidden]),
+.changed-icon, details[open] > ul, .seg.arriving, .library-empty, .summary-empty { animation: view-in 170ms var(--ease-out) }
+dialog.leaving, dialog.leaving::backdrop { animation: fade-out 115ms ease-in forwards; pointer-events: none }
+@keyframes fade-out { to { opacity: 0 } }
+#toast { pointer-events: none; overflow-wrap: anywhere }
+#toast.leaving:not([hidden]) { animation: fade-out 150ms ease-in forwards }
+.facts, .setting-card, .segmented, .author-badge, .speaker, .check, .tabs, #prompt, .settings-grid > aside {
+  transition: color 170ms ease, background-color 170ms ease, border-color 170ms ease;
+}
+.tabs button > span { pointer-events: none }
+#history-toggle[aria-expanded=true] { color: var(--accent); background: var(--selected) }
+.tabs button { gap: 0 }
+#history { overflow: auto }
+#conversations { min-height: 4rem }
+#record-bar, #record-notice, #update-banner { overflow: clip }
+#record-bar.leaving, #record-notice.leaving, #update-banner.leaving {
+  animation: fade-out 120ms ease-in forwards; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root { transition: font-size 170ms var(--ease-out) }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important }
+  *, *::before, *::after, dialog::backdrop {
+    transition: none !important; animation: none !important; scroll-behavior: auto !important;
+  }
+  button:active:not(:disabled) { scale: 1 }
 }

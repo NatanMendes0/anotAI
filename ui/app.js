@@ -19,11 +19,53 @@ const el = (tag, text, cls) => {
   if (cls) node.className = cls;
   return node;
 };
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+const feedback=new WeakMap();
+function reveal(node){
+  if(reducedMotion.matches || !node.getClientRects().length)return;
+  feedback.get(node)?.cancel();
+  feedback.set(node,node.animate([{opacity:.45,translate:"0 3px"},{opacity:1,translate:"0 0"}],
+    {duration:170,easing:"cubic-bezier(.22,1,.36,1)"}));
+}
+// A new status or toast can arrive while the old one is fading out.
+const exits=new WeakMap();
+function keepVisible(node){
+  exits.delete(node);
+  node.classList.remove("leaving");
+  node.hidden=false;
+}
+function fadeOut(node,finish){
+  if(exits.has(node))return;
+  if(reducedMotion.matches){finish();return;}
+  node.classList.add("leaving");
+  const exit=node.getAnimations().find(a=>a.animationName==="fade-out");
+  const complete=()=>{
+    if(exits.get(node)!==exit)return;
+    exits.delete(node);
+    node.classList.remove("leaving");
+    finish();
+  };
+  exits.set(node,exit);
+  if(exit)exit.finished.then(complete,complete);
+  else complete();
+}
+function closeDialog(dialog,value=""){
+  if(dialog.open)fadeOut(dialog,()=>dialog.close(value));
+}
+function banner(node,visible){
+  if(visible){
+    if(node.hidden || exits.has(node))keepVisible(node);
+  }else if(!node.hidden)fadeOut(node,()=>{node.hidden=true;});
+}
 function toast(text) {
   const t=$("toast");
-  (Array.from(document.querySelectorAll("dialog[open]")).at(-1) || document.body).append(t);
-  t.textContent=text; t.hidden=false; clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>{t.hidden=true; document.body.append(t);},6500);
+  (Array.from(document.querySelectorAll("dialog[open]:not(.leaving)")).at(-1) || document.body).append(t);
+  clearTimeout(toastTimer);
+  keepVisible(t);
+  t.textContent=text;
+  toastTimer=setTimeout(()=>fadeOut(t,()=>{
+    t.hidden=true;document.body.append(t);
+  }),6500);
 }
 async function api(name,args={}) {
   const r=await window.pywebview.api.call(name,args);
@@ -59,7 +101,7 @@ function theme() {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{if(state.data) theme();});
 function menu(title,items) {
   $("menu-title").textContent=title;
-  $("menu-items").replaceChildren(...items.map(([label,fn])=>action(label,()=>{$("menu").close();return fn();})));
+  $("menu-items").replaceChildren(...items.map(([label,fn])=>action(label,()=>{closeDialog($("menu"));return fn();})));
   $("menu").showModal();
 }
 function enter(title,label,value="") {
@@ -68,7 +110,7 @@ function enter(title,label,value="") {
     $("entry-title").textContent=title; $("entry-label").textContent=label;
     $("entry-label").htmlFor="entry-value"; $("entry-value").value=value;
     dialog.returnValue=""; dialog.showModal(); $("entry-value").focus();
-    $("entry-form").onsubmit=e=>{e.preventDefault();dialog.close("save");};
+    $("entry-form").onsubmit=e=>{e.preventDefault();closeDialog(dialog,"save");};
     dialog.addEventListener("close",()=>resolve(dialog.returnValue==="save"?$("entry-value").value:null),{once:true});
   });
 }
@@ -110,16 +152,23 @@ async function refresh() {
   theme(); sidebar(); home(); status(data.status);
 }
 function sidebar() {
-  const d=state.data, nav=$("library");nav.replaceChildren();
+  const d=state.data, nav=$("library");
+  const previousResults=nav.dataset.results;
+  const scroll=nav.scrollTop;
+  nav.dataset.results=JSON.stringify(d.meetings.map(m=>m.id));
+  nav.replaceChildren();
   if(!d.meetings.length) nav.append(el("p",$("search").value?"Sem resultados.":"Nenhuma reunião ainda.","small library-empty"));
   for(const c of [{id:null,name:"Sem categoria"},...d.categories]){
     const categoryId=c.id || "uncategorized";
     const rows=d.meetings.filter(m=>m.categoryID===c.id || (!c.id&&!d.categories.some(cat=>cat.id===m.categoryID)));
     if(!rows.length && $("search").value) continue;
     const row=el("div",null,"category-row"), folded=state.folded.has(categoryId) && !$("search").value;
+    const group=el("div",null,"category-items"), list=el("div");
+    group.append(list);group.inert=folded;
     const toggle=action("",async()=>{
-      if(state.folded.has(categoryId)) state.folded.delete(categoryId); else state.folded.add(categoryId);
-      sidebar();
+      group.inert=!group.inert;
+      if(group.inert)state.folded.add(categoryId);else state.folded.delete(categoryId);
+      toggle.setAttribute("aria-expanded",String(!group.inert));
       await saveSetting({collapsedCategories:[...state.folded].sort().join(",")});
     },"","chevron");
     toggle.append(el("span",c.name,"category-name"));
@@ -130,16 +179,18 @@ function sidebar() {
       ["Excluir categoria",async()=>{if(confirm("Excluir a categoria e mover suas reuniões para Sem categoria?")){
         await api("category",{id:c.id,name:""});await refresh();if(state.id) await loadMeeting();}}]);
     row.append(iconAction("Opções de "+c.name,()=>menu(c.name,items),"more","icon compact category-option"));
-    nav.append(row);
-    if(!folded) for(const m of rows){
+    nav.append(row,group);
+    for(const m of rows){
       const b=action("",()=>openMeeting(m.id),"meeting-item"+(state.page==="meeting"&&m.id===state.id?" selected":""));
       const meta=el("small",timeLabel(m.createdAt)+(m.durationSeconds>1?" · "+fmt(m.durationSeconds):""));
       if(m.hasSummary)meta.append(icon("sparkles"));
       if(m.id===state.recording)meta.append(el("i",null,"record-dot"));
       b.append(el("b",m.title),meta);
-      nav.append(b);
+      b.title=m.title;list.append(b);
     }
   }
+  if(previousResults && previousResults!==nav.dataset.results)reveal(nav);
+  else nav.scrollTop=scroll;
   $("version").textContent="anotAI v"+d.version;
   $("assistant-link").classList.toggle("selected",state.page==="assistant");
 }
@@ -204,6 +255,12 @@ async function loadMeeting(){
   const id=state.id;if(!id || state.page!=="meeting")return;
   const doc=await api("get",{id});if(id!==state.id||state.page!=="meeting")return;
   const previous=state.doc;state.doc=doc;
+  if(!previous){
+    $("meeting").scrollTop=0;
+    $("prompt-pane").scrollTop=$("summary-pane").scrollTop=0;
+  }
+  if(!previous && $("meeting").dataset.key && $("meeting").dataset.key!==id)reveal($("meeting"));
+  $("meeting").dataset.key=id;
   const summaryArrived=Boolean(doc.enhancedMD && previous && previous.id===doc.id && previous.enhancedMD!==doc.enhancedMD);
   if(doc.enhancedMD && (!previous || summaryArrived) && (state.recording!==id || state.finalizing===id))state.note="summary";
   if(document.activeElement!==$("title") || !previous)$("title").value=doc.title;
@@ -217,13 +274,16 @@ async function loadMeeting(){
   $("summarize").disabled=state.busy.has("summarize:"+id) || !(doc.notesMD.trim() || doc.transcript.length);
   renderSummary(doc,summaryArrived);
   const seg=$("segments"),stick=seg.scrollHeight-seg.scrollTop-seg.clientHeight<55;
+  const lastCount=previous?.transcript.length || 0;
   seg.replaceChildren(...speechGroups(doc.transcript).map(s=>{
     const row=el("div",null,"seg"), label=el("div",null,"speech-head");
     label.append(el("span",s.speaker==="me"?"Meu microfone":"Áudio computador","speaker "+s.speaker),el("time",fmt(s.start)));
     row.append(label,el("p",s.text));return row;
   }));
   if(!doc.transcript.length)seg.append(el("p",state.recording===id?"A transcrição aparecerá conforme o áudio for processado.":"Sem transcrição","pane-empty"));
-  if(stick)seg.scrollTop=seg.scrollHeight;
+  if(previous && doc.transcript.length>lastCount)seg.lastElementChild.classList.add("arriving");
+  if(stick)seg.scrollTo({top:seg.scrollHeight,
+    behavior:previous && doc.transcript.length>lastCount && !reducedMotion.matches?"smooth":"instant"});
   renderMeetingChat(doc);
   updateComposers();
   updateRecordingActions();
@@ -268,16 +328,20 @@ function renderMeetingChat(doc){
   const chatState=JSON.stringify([doc.id,list,Boolean(pending)]);
   if(box.dataset.chatState===chatState)return;
   box.dataset.chatState=chatState;
-  renderMessages(box,list,"Pergunte sobre decisões, pendências ou próximos passos.");
+  renderMessages(box,list,"Pergunte sobre decisões, pendências ou próximos passos.",doc.id);
   if(pending){
     box.append(thinkingIndicator("Pensando…"));
-    box.scrollTop=box.scrollHeight;
+    box.scrollTo({top:box.scrollHeight,behavior:reducedMotion.matches?"instant":"smooth"});
   }
 }
-function renderMessages(box,messages,empty){
+function renderMessages(box,messages,empty,thread){
+  const switched=box.dataset.thread!==String(thread);
+  const previousCount=switched?0:box.querySelectorAll(".chat-message").length;
+  box.dataset.thread=thread;
   const hadMessages=box.querySelector(".chat-message")!==null;
-  box.replaceChildren(...messages.map(m=>{
+  box.replaceChildren(...messages.map((m,index)=>{
     const user=m.role==="user", row=el("article",null,"chat-message "+(user?"user":"response"));
+    if(!switched && index>=previousCount)row.classList.add("arriving");
     if(box.id==="assistant-messages"){
       const label=el("div",null,"message-label"); label.append(el("strong",user?"Você":"anotAI"),el("time",timeLabel(m.date)));row.append(label);
     }
@@ -299,9 +363,11 @@ function renderMessages(box,messages,empty){
     }
     return row;
   }));
+  if(switched)reveal(box);
   if(!messages.length)box.append(el("p",empty,"pane-empty"));
-  else if(hadMessages && messages.at(-1).role==="assistant" && box.id==="assistant-messages")box.lastElementChild.scrollIntoView({block:"start",behavior:"instant"});
-  else if(box.id==="messages")box.scrollTop=box.scrollHeight;
+  else if(hadMessages && messages.at(-1).role==="assistant" && box.id==="assistant-messages")box.lastElementChild.scrollIntoView({block:"start",behavior:reducedMotion.matches?"instant":"smooth"});
+  else if(box.id==="messages")box.scrollTo({top:box.scrollHeight,
+    behavior:switched || reducedMotion.matches?"instant":"smooth"});
 }
 function showTabs(){
   for(const [bar,tab] of [["note-tabs",state.note],["side-tabs",state.side]]){
@@ -310,6 +376,7 @@ function showTabs(){
   $("notes").hidden=state.note!=="notes";$("summary-pane").hidden=state.note!=="summary";$("prompt-pane").hidden=state.note!=="prompt";
   $("transcript-pane").hidden=state.side!=="transcript";$("chat-pane").hidden=state.side!=="chat";
   $("split").classList.toggle("inspector-closed",!state.inspector);
+  $("inspector").inert=!state.inspector;
   $("inspector").hidden=$("divider").hidden=!state.inspector;
   const caption=state.inspector?"Recolher painel lateral":"Abrir painel lateral";
   $("toggle-inspector").setAttribute("aria-label",caption);
@@ -349,6 +416,7 @@ function updateRecordingActions(){
   $("retranscribe").disabled=Boolean(s.meeting===id || transcribing || state.data?.libraryProblem);
 }
 function status(s){
+  const lastStatus=state.liveStatus;
   state.liveStatus=s;
   const recording=Boolean(s.meeting),live=recording&&!s.finalizing;
   const finalizingId=s.finalizing?s.meeting:null, enteredFinalizing=Boolean(finalizingId && state.finalizing!==finalizingId);
@@ -360,7 +428,7 @@ function status(s){
     if(state.doc?.id===finalizingId)renderSummary(state.doc,false);
   }
   if(leftFinalizing && state.doc?.id===state.id)renderSummary(state.doc,false);
-  $("record-bar").hidden=!recording;$("record").disabled=Boolean(s.finalizing || state.data.libraryProblem);$("record-menu").hidden=recording;
+  banner($("record-bar"),recording);$("record").disabled=Boolean(s.finalizing || state.data.libraryProblem);$("record-menu").hidden=recording;
   $("record-menu").disabled=Boolean(state.data.libraryProblem);
   $("record").classList.toggle("is-recording",recording);
   const text=recording?"Parar gravação":"Nova reunião";
@@ -369,6 +437,8 @@ function status(s){
   }
   $("record-state").textContent=s.finalizing?"Finalizando":s.paused?"Em pausa":"Gravando";
   $("record-pill").classList.toggle("paused",Boolean(s.paused));
+  if(recording && lastStatus?.meeting===s.meeting &&
+      (s.paused!==lastStatus.paused || s.finalizing!==lastStatus.finalizing))reveal($("record-state"));
   $("elapsed").textContent=fmt(s.seconds);
   if(recording){
     setMeter($("mic-level"),s.paused?[]:s.meters?.me,s.sources?.includes("me") ?? true);
@@ -385,7 +455,7 @@ function status(s){
   $("record-consent").querySelector("span").textContent=s.captureNotice||"";
   const notices=[...(s.warnings || []),s.notice,...(state.data?.warnings||[])].filter(Boolean);
   $("record-notice-text").textContent=notices.join(" · ");
-  $("record-notice").hidden=!notices.length||state.dismissNotice===$("record-notice-text").textContent;
+  banner($("record-notice"),notices.length && state.dismissNotice!==$("record-notice-text").textContent);
   if($("download-status"))$("download-status").textContent=s.progress;
   if($("download-cancel"))$("download-cancel").hidden=!s.progress;
 }
@@ -427,12 +497,14 @@ function drawChats(){
   const {conversations, selectedID}=state.archive;
   const c=conversations.find(item=>item.id===selectedID), query=$("chat-search").value.toLocaleLowerCase("pt-BR");
   const nav=$("conversations"), messages=$("assistant-messages");
+  if(nav.dataset.query!==query || state.lastChatId!==selectedID)reveal(nav);
+  nav.dataset.query=query;
   nav.replaceChildren();
   for(const row of [...conversations].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))){
     if(query && ![row.title,row.draft,...row.messages.map(m=>m.text)].join(" ").toLocaleLowerCase("pt-BR").includes(query))continue;
     const entry=el("div",null,"conversation-row"+(row===c?" selected":""));
     const button=action("",async()=>{
-      await flush();await assistant("select",row.id);$("assistant").classList.remove("history-open");
+      await flush();await assistant("select",row.id);setHistory(false);
     },"chat-item");
     const preview=row.messages.at(-1)?.text.replace(/[#*]/g,"").trim().split("\n").find(line=>line.trim()) ||
       "Comece uma conversa sobre suas reuniões";
@@ -450,11 +522,11 @@ function drawChats(){
   if(messages.dataset.responseState!==responseState){
     messages.dataset.responseState=responseState;
     state.lastChatId=selectedID;
-    renderMessages(messages,c?.messages || [],"Pergunte sobre suas reuniões.");
+    renderMessages(messages,c?.messages || [],"Pergunte sobre suas reuniões.",selectedID);
     if(c?.awaitingResponse){
       const status=thinkingIndicator(c.workingTool?"Consultando "+c.workingTool+"…":"Pensando…");
       messages.append(status);
-      status.scrollIntoView({block:"end",behavior:"instant"});
+      status.scrollIntoView({block:"end",behavior:reducedMotion.matches?"instant":"smooth"});
     }else if(c?.responseError){
       const failure=el("div",null,"chat-error");
       failure.append(el("p",c.responseError),action("Tentar novamente",()=>sendAssistant(true),"","refresh"));
@@ -464,6 +536,10 @@ function drawChats(){
   updateComposers();
 }
 
+function setHistory(open){
+  $("assistant").classList.toggle("history-open",open);
+  $("history-toggle").setAttribute("aria-expanded",String(open));
+}
 async function openAssistant(create=false){
   await flush();
   page("assistant");await assistant();
@@ -583,7 +659,7 @@ async function zoom(direction){
 }
 
 function renderUpdateBanner(){
-  $("update-banner").hidden=!state.update;
+  banner($("update-banner"),Boolean(state.update));
   $("update-message").textContent=state.update?"Nova versão: "+state.update+" · Instalada: v"+state.data.version:"";
 }
 async function installUpdate(){
@@ -631,10 +707,16 @@ function setupDivider(){
 }
 async function init(){
   renderIcons();
+  for(const dialog of document.querySelectorAll("dialog")){
+    dialog.addEventListener("cancel",event=>{event.preventDefault();closeDialog(dialog);});
+  }
+  document.addEventListener("change",event=>{
+    if(event.target.matches("input, select, textarea"))reveal(event.target);
+  });
   if(location.hash.startsWith("#settings=")){
     document.documentElement.classList.add("settings-window");
     for(const b of document.querySelectorAll("[data-close]")){
-      b.onclick=()=>b.dataset.close==="settings"?run(()=>api("closeSettings")):$(b.dataset.close).close();
+      b.onclick=()=>b.dataset.close==="settings"?run(()=>api("closeSettings")):closeDialog($(b.dataset.close));
     }
     window.openAppSettings=section=>run(()=>showSettings(section));
     window.requestQuit=()=>run(()=>api("requestMainQuit"));
@@ -650,7 +732,7 @@ async function init(){
     window.anotaiReady=true;
     return;
   }
-  for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>$(b.dataset.close).close();
+  for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>closeDialog($(b.dataset.close));
   click("brand",async()=>{await flush();state.id=null;state.doc=null;$("search").value="";page("home");await refresh();});
   click("record",()=>state.recording?stopRecording():record());
   click("record-menu",()=>menu("Gravar em categoria",[
@@ -659,10 +741,10 @@ async function init(){
   ]));
   click("add-category",()=>categoryEdit(null));
   click("settings-link",()=>showSettings());click("home-config",showSetup);
-  click("finish-setup",()=>$("setup").close());
+  click("finish-setup",()=>closeDialog($("setup")));
   click("finish-library-setup",async()=>{
     const welcome=await api("finishSetup");
-    $("library-setup").close();await refresh();
+    closeDialog($("library-setup"));await refresh();
     if(welcome)await openMeeting(welcome);
     await showSetup();
   });
@@ -674,7 +756,13 @@ async function init(){
   });
   click("quit",()=>window.requestQuit());
   click("assistant-link",()=>openAssistant());click("new-chat",()=>openAssistant(true));
-  click("history-toggle",()=>$("assistant").classList.toggle("history-open"));
+  click("history-toggle",()=>setHistory(!$("assistant").classList.contains("history-open")));
+  $("assistant").addEventListener("keydown",event=>{
+    if(event.key==="Escape" && $("assistant").classList.contains("history-open")){
+      setHistory(false);$("history-toggle").focus();
+    }
+  });
+  document.querySelector(".assistant-body").addEventListener("pointerdown",()=>setHistory(false));
   click("assistant-config",()=>showSettings("Modelos de IA"));
   $("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>run(refresh),150);};
   $("chat-search").oninput=drawChats;
@@ -694,17 +782,30 @@ async function init(){
   }
   $("title").onkeydown=e=>{if(e.key==="Enter")e.target.blur();};
   $("note-tabs").onclick=e=>run(async()=>{
-    if(e.target.dataset.tab){state.note=e.target.dataset.tab;showTabs();if(state.note==="prompt")await loadPrompt();}
+    const tab=e.target.closest("[data-tab]");
+    if(tab){state.note=tab.dataset.tab;showTabs();if(state.note==="prompt")await loadPrompt();}
   });
-  $("side-tabs").onclick=e=>{if(e.target.dataset.tab){state.side=e.target.dataset.tab;showTabs();}};
-  click("toggle-inspector",()=>{state.inspector=!state.inspector;showTabs();});
+  $("side-tabs").onclick=e=>{
+    const tab=e.target.closest("[data-tab]");
+    if(tab){state.side=tab.dataset.tab;showTabs();}
+  };
+  let panelTimer;
+  click("toggle-inspector",()=>{
+    const split=$("split");
+    if(!reducedMotion.matches){
+      split.classList.add("toggling");
+      clearTimeout(panelTimer);
+      panelTimer=setTimeout(()=>split.classList.remove("toggling"),230);
+    }
+    state.inspector=!state.inspector;showTabs();
+  });
   click("copy-summary",()=>copyText(state.doc.enhancedMD));
   click("copy-prompt",async()=>{
     const id=state.id;
     await flush();await copyText(await api("prompt",{id}));
   });
   click("pause",async()=>status(await api("pause")));click("stop",stopRecording);
-  click("dismiss-notice",()=>{state.dismissNotice=$("record-notice-text").textContent;$("record-notice").hidden=true;});
+  click("dismiss-notice",()=>{state.dismissNotice=$("record-notice-text").textContent;banner($("record-notice"),false);});
   click("summarize",()=>meetingJob("summarize","summarize",{},()=>{state.note="summary";}));
   click("resume-recording",()=>record(null,null,state.id));
   click("retranscribe",()=>meetingJob("retranscribe","retranscribe"));
@@ -722,7 +823,7 @@ async function init(){
   ]));
   click("update-notes",()=>showSettings("Atualizações"));
   click("update-install",installUpdate);
-  click("update-dismiss",()=>{$("update-banner").hidden=true;});
+  click("update-dismiss",()=>{banner($("update-banner"),false);});
   $("ask-form").onsubmit=e=>{
     e.preventDefault();
     run(sendMeetingQuestion);
